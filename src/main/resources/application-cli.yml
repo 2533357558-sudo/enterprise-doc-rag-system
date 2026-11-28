@@ -1,0 +1,4 @@
+# 命令行模式(入库/评测等一次性任务):不启动 Web 容器,跑完即退出
+spring:
+  main:
+    web-application-type: none

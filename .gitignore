@@ -1,0 +1,12 @@
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+node_modules/
+frontend/dist/
+docs-raw/
+docs-upload/
+tools/
+*.log
+.DS_Store

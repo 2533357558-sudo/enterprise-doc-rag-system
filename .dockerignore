@@ -1,0 +1,7 @@
+target/
+eval/
+docs-upload/
+frontend/node_modules/
+frontend/dist/
+.git/
+*.log

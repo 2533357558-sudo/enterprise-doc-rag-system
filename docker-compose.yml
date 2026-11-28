@@ -1,0 +1,46 @@
+# 一键启动:docker compose up -d --build
+# 前置:环境变量 DASHSCOPE_API_KEY(或写入 .env 文件,勿提交)
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.18.1
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.enrollment.enabled=false
+      - xpack.ml.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+    volumes:
+      - es-data:/usr/share/elasticsearch/data   # 数据持久化
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9200' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: .
+    environment:
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY:?请设置 DASHSCOPE_API_KEY 环境变量}
+      - APP_ES_URIS=http://elasticsearch:9200
+      - DOCS_DIR=/app/docs-upload
+    volumes:
+      - docs-upload:/app/docs-upload            # 上传文档持久化
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  es-data:
+  docs-upload:

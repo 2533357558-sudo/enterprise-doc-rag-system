@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: rag-service
+  autoconfigure:
+    exclude:
+      # 不使用 Agent 框架;该自动配置在空 Key 时会阻断启动
+      - com.alibaba.cloud.ai.autoconfigure.dashscope.DashScopeAgentAutoConfiguration
+  ai:
+    dashscope:
+      # 通过环境变量 DASHSCOPE_API_KEY 注入(已持久化到本机用户环境变量),勿提交真实 Key
+      api-key: ${DASHSCOPE_API_KEY:}
+      chat:
+        options:
+          model: qwen-plus
+          temperature: 0.1   # 事实型问答:低温度减少发散
+      embedding:
+        options:
+          model: text-embedding-v4
+
+server:
+  port: 8080
+
+spring.servlet.multipart:
+  max-file-size: 50MB
+  max-request-size: 60MB
+
+app:
+  es:
+    uris: http://localhost:9200
+  ingest:
+    dir: ${INGEST_DIR:}
+  docs:
+    dir: ${DOCS_DIR:./docs-upload}
+  retrieval:
+    bm25-weight: 0.5      # RRF 融合中 BM25 权重(2026-11-27 基线调优定稿:等权时 BM25 噪声稀释向量金块)
+    vector-weight: 1.0    # RRF 融合中向量权重
+    rank-constant: 60     # RRF 常数
+    rank-window: 50       # 两路各自召回窗口
+    top-k: 8              # 最终返回条数
+    rerank:
+      enabled: false      # M7 以评测数据决定是否常开
+      top-n: 8

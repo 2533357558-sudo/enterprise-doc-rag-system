@@ -1,0 +1,114 @@
+# 企业级文档 RAG 智能问答系统
+
+基于 **Spring Boot 3.5 + Spring AI Alibaba + Elasticsearch + Vue 3** 的企业内部文档智能问答系统:上传文档 → 自动解析入库 → 混合检索 → 流式问答,每个结论带**句子级引用编号**,可一键溯源至原文(文档/页码/章节)。
+
+## 1. 项目解决什么问题
+
+| 痛点 | 解决方案 |
+|---|---|
+| 企业制度/手册/报告散落各处,员工查找答案成本高 | 统一入库,自然语言提问,秒级定位条款 |
+| 大模型答非所问、编造内容 | 严格"只依据文档片段作答 + 句子级引用编号 + 无依据明确拒答"约束,答案忠实度 86% |
+| 文档全文外发云端的安全顾虑 | 向量库与文档全部本地(ES),仅检索片段调用云端 LLM |
+| "效果不错"无法量化 | 内置评测工具链:50 题测试集,检索 Top5 命中率 98%、MRR 0.826 |
+
+## 2. 主要功能
+
+- **多格式解析**:PDF(文字版)/ Word(.doc/.docx)/ Excel / PPT / Markdown / 纯文本,表格保真、按页提取、页眉页脚剥离、乱码检测
+- **语义分块**:标题层级分块,块携带文档名/页码/章节路径/版本号,确定性 ID
+- **混合检索**:BM25(smartcn 中文分词)+ 稠密向量(1024 维 int8 量化)双路召回,加权 RRF 融合(权重可配置)
+- **流式问答**:SSE 流式输出、句子级引用、引用编号点击溯源抽屉、断连重试
+- **文档管理**:拖拽上传(格式白名单+进度条)、内容哈希重复检测、增量更新(变更自动升版本,无需全量重建)
+- **量化评测**:半自动出题 → 双标准质检 → 三路检索指标 + LLM-judge 打分(裁判经人工抽检校准)
+- **容器化部署**:后端/前端双镜像 + docker-compose 一键启动,ES 数据卷持久化
+
+## 3. 安装方法
+
+### 环境要求
+
+| 组件 | 版本 |
+|---|---|
+| JDK | 21 |
+| Maven | 3.9+ |
+| Elasticsearch | 8.18.x(本机 zip 或 Docker) |
+| Node.js | 20+ |
+| 阿里云百炼 API Key | 免费额度即可 |
+
+### 步骤
+
+```bash
+# 1. 克隆仓库
+git clone https://github.com/<your-account>/enterprise-doc-rag-system.git
+cd enterprise-doc-rag-system
+
+# 2. 启动 Elasticsearch(单节点,smartcn 中文分词插件)
+# 本机:下载 ES 8.18 zip,解压后安装插件并启动
+bin/elasticsearch-plugin install analysis-smartcn
+bin/elasticsearch
+# 或 Docker(推荐):
+# docker compose up -d elasticsearch
+
+# 3. 配置并启动后端(Key 经环境变量注入,勿写入配置文件)
+export DASHSCOPE_API_KEY="sk-xxx"
+mvn spring-boot:run
+
+# 4. 启动前端
+cd frontend
+npm install
+npm run dev        # 打开 http://localhost:5173
+```
+
+## 4. 使用方法
+
+### Web 界面
+
+1. 左侧拖拽上传文档(pdf/doc/docx/xlsx/pptx/md/txt,≤50MB),等待入库完成提示
+2. 右侧输入自然语言问题,流式查看回答
+3. 点击回答中的 `[1][2]` 引用编号,右侧滑出溯源抽屉(文档名/页码/章节路径/原文片段)
+4. 重复上传同一文件自动提示跳过;上传修改后的同名文件自动升版本
+
+### REST API
+
+```
+GET  /api/chat/stream?q=问题      SSE 流式问答(delta/done/error 事件)
+POST /api/chat {"q":"问题"}      阻塞式问答
+GET  /api/search?q=...&mode=...  检索(bm25/vector/hybrid)
+GET  /api/docs                   文档列表
+POST /api/docs/upload            上传并入库
+DELETE /api/docs/{docId}         删除文档
+```
+
+### 评测工具链(命令行)
+
+```bash
+EVAL_MODE=gen       mvn spring-boot:run -Dspring-boot.run.profiles=cli  # 出题
+EVAL_MODE=screen    mvn spring-boot:run -Dspring-boot.run.profiles=cli  # 质检
+EVAL_MODE=retrieval mvn spring-boot:run -Dspring-boot.run.profiles=cli  # 检索调参
+EVAL_MODE=run       mvn spring-boot:run -Dspring-boot.run.profiles=cli  # 基线评测
+```
+
+## 5. 使用输出示例
+
+提问"文档中对XX事项是如何规定的?"(示例,实际以你入库的文档为准):
+
+```
+回答:
+根据文档规定,XX事项须先提交申请并附相关材料,经部门负责人审批后方可执行[1]。
+审批周期为三个工作日,逾期未反馈视为同意[2]。
+
+点击 [1] → 溯源抽屉:
+  文档名称: 内部管理制度.pdf
+  页码: 第 12 页
+  章节路径: 第五章 审批管理 > 5.2 审批流程
+  匹配分数: 0.0328
+  原文片段: "……提交申请并附相关材料,经部门负责人审批……"
+```
+
+若问题在文档中无依据,系统明确回答"**未在文档中找到相关依据**",不猜测、不拼凑。
+
+## 技术栈
+
+Spring Boot 3.5.10 · Spring AI Alibaba 1.1.2.2 · Elasticsearch 8.18 · Vue 3 · Element Plus · 通义千问 qwen-plus · 22 个单元测试
+
+## 许可证
+
+[MIT](LICENSE)
