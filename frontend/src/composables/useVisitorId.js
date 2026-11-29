@@ -24,3 +24,11 @@ export function getVisitorId() {
 export function useVisitorId() {
   return ref(getVisitorId())
 }
+
+/** 重置本机身份:生成全新访客 ID(旧身份下的文档保留在旧身份名下,不随迁)。 */
+export function resetVisitorId() {
+  const id = (crypto.randomUUID ? crypto.randomUUID() : 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10))
+  localStorage.setItem(KEY, id)
+  cached = null
+  return id
+}

@@ -67,6 +67,10 @@
         </template>
       </div>
       <div v-if="joinedCode" class="space-code__hint">共享中:可看可问所有成员文档,删除仅限自己上传的</div>
+      <div class="space-code__row">
+        <el-button size="small" text type="info" @click="resetIdentity">重置本机身份</el-button>
+        <span class="space-code__hint space-code__hint--inline">生成全新身份(旧身份下的文档不随迁)</span>
+      </div>
     </div>
   </div>
 </template>
@@ -75,7 +79,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
-import { getVisitorId } from '../composables/useVisitorId'
+import { getVisitorId, resetVisitorId } from '../composables/useVisitorId'
 import { openReader } from '../composables/readerState'
 import { openUsage } from '../composables/noticeState'
 
@@ -144,6 +148,17 @@ async function leaveSpace() {
 
 function parseErr(text) {
   try { return JSON.parse(text).message || text } catch { return text }
+}
+
+/** 重置本机身份:生成全新身份码并刷新;之后绑定对方空间即成为独立成员,互删被拦截 */
+async function resetIdentity() {
+  try {
+    await ElMessageBox.confirm(
+      '将为本机生成全新身份码并刷新页面。本机之前上传的文档会留在旧身份名下,不会迁移过来;重置后绑定对方空间,两台设备互为独立成员,互相不能删除对方的文档。确定重置?',
+      '重置本机身份', { type: 'warning', confirmButtonText: '重置', cancelButtonText: '取消' })
+  } catch { return }
+  resetVisitorId()
+  location.reload()
 }
 
 /** 刷新空间信息 + 文档列表 */
@@ -270,4 +285,5 @@ onMounted(() => { load(); loadSpaceInfo() })
 .space-code__input { flex: 1; }
 .space-code__joined { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .space-code__hint { display: block; margin-top: 4px; color: #a8abb2; line-height: 1.6; }
+.space-code__hint--inline { margin-top: 0; }
 </style>
