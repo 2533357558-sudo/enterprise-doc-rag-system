@@ -60,8 +60,26 @@ public class DocsController {
         if (!parserRegistry.supports(probe)) {
             throw new IllegalArgumentException("不支持的文件格式: " + name + "(支持: pdf/doc/docx/xlsx/pptx/md/txt)");
         }
-        Path saved = docsService.saveUpload(file);
+        Path saved = docsService.saveUpload(file, tenantId);
         return docsService.ingest(saved, tenantId);
+    }
+
+    /** 在线查看原文件(PDF 浏览器内嵌预览;iframe 无法自定义头,支持 vid 查询参数)。 */
+    @GetMapping("/{docId}/file")
+    public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> viewFile(
+            @RequestHeader(value = TenantResolver.HEADER, required = false) String vid,
+            @RequestParam(value = TenantResolver.PARAM, required = false) String vidParam,
+            @PathVariable String docId) throws Exception {
+        return docsService.viewFile(docId, TenantResolver.resolve(vid, vidParam));
+    }
+
+    /** 文本阅读模式:返回该文档已解析的全部块文本(Word/Excel 等无法浏览器内嵌渲染的格式)。 */
+    @GetMapping("/{docId}/text")
+    public java.util.List<String> viewText(
+            @RequestHeader(value = TenantResolver.HEADER, required = false) String vid,
+            @RequestParam(value = TenantResolver.PARAM, required = false) String vidParam,
+            @PathVariable String docId) throws Exception {
+        return docsService.viewText(docId, TenantResolver.resolve(vid, vidParam));
     }
 
     @DeleteMapping("/{docId}")

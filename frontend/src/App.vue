@@ -30,13 +30,19 @@
       </el-drawer>
 
       <el-main class="app-main">
-        <ChatPanel />
+        <!-- 阅读模式:文档阅读器与对话并行(桌面 45%/55% 分屏;移动端阅读器全屏覆盖) -->
+        <div class="main-split" :class="{ 'main-split--reading': readerDoc }">
+          <DocReader v-if="readerDoc" :doc="readerDoc" class="main-split__reader" />
+          <div class="main-split__chat" :class="{ 'main-split__chat--hidden': readerDoc && isMobile }">
+            <ChatPanel />
+          </div>
+        </div>
       </el-main>
     </el-container>
 
-    <!-- ===== 首次访问使用说明弹窗(可关闭/不再提示) ===== -->
+    <!-- ===== 使用说明弹窗(首次访问自动弹出;文档库内「使用说明」按钮可随时点开) ===== -->
     <el-dialog
-      v-model="noticeVisible"
+      v-model="usageVisible"
       title="使用说明"
       :width="isMobile ? '92%' : '520px'"
       :close-on-click-modal="false"
@@ -47,12 +53,13 @@
         <li><strong>上传文档</strong>:{{ isMobile ? '点击左上角「文档库」按钮' : '在左侧「文档库」面板' }},拖拽或点击上传 PDF / Word / Excel / PPT / Markdown 等文件</li>
         <li><strong>提出问题</strong>:在输入框输入关于文档内容的问题并发送,答案基于你上传的文档实时生成</li>
         <li><strong>引用溯源</strong>:点击答案中的蓝色编号 [1][2],可查看原文出处(文档名 / 页码 / 章节 / 原文片段)</li>
+        <li><strong>空间码</strong>:在「文档库」底部复制你的空间码,换设备(如手机)时点「绑定其他空间」输入同码,即可找回同一套文档;注意空间码相当于钥匙,不要公开发布</li>
         <li><strong>诚实作答</strong>:文档中没有依据时,系统会明确告知"未在文档中找到相关依据",不会编造答案</li>
       </ol>
       <template #footer>
         <div class="usage-footer">
           <el-button text type="info" @click="dismissForever">不再提示</el-button>
-          <el-button type="primary" @click="noticeVisible = false">我知道了</el-button>
+          <el-button type="primary" @click="closeUsage">我知道了</el-button>
         </div>
       </template>
     </el-dialog>
@@ -64,24 +71,28 @@ import { ref, onMounted } from 'vue'
 import { FolderOpened } from '@element-plus/icons-vue'
 import DocManager from './components/DocManager.vue'
 import ChatPanel from './components/ChatPanel.vue'
+import DocReader from './components/DocReader.vue'
 import { useIsMobile } from './composables/useIsMobile'
+import { readerDoc } from './composables/readerState'
+import { usageVisible, closeUsage } from './composables/noticeState'
 
 const { isMobile } = useIsMobile()
 const docsVisible = ref(false)
 
-// ===== 使用说明弹窗:首次访问弹出;「不再提示」写入 localStorage 后不再出现 =====
-const NOTICE_KEY = 'rag-usage-notice-dismissed'
-const noticeVisible = ref(false)
+// ===== 使用说明弹窗:首次访问弹出;文档库内「使用说明」按钮可随时点开查看;
+//      「不再提示」写入 localStorage 后仅关闭自动弹出,手动点开不受影响 =====
+// v2:加入空间码说明后升级 key,让已关闭过旧版提示的访客也能看到一次新说明
+const NOTICE_KEY = 'rag-usage-notice-dismissed-v2'
 
 onMounted(() => {
   if (localStorage.getItem(NOTICE_KEY) !== '1') {
-    noticeVisible.value = true
+    usageVisible.value = true
   }
 })
 
 function dismissForever() {
   localStorage.setItem(NOTICE_KEY, '1')
-  noticeVisible.value = false
+  closeUsage()
 }
 </script>
 
@@ -112,6 +123,16 @@ body { overflow: hidden; }
 }
 .app-main { padding: 0; background: #fff; }
 .app-drawer :deep(.el-drawer__body) { padding: 0; }
+
+/* ===== 阅读模式分屏 ===== */
+.main-split { display: flex; height: 100%; }
+.main-split__reader { width: 45%; flex-shrink: 0; }
+.main-split__chat { flex: 1; min-width: 0; }
+@media (max-width: 768px) {
+  /* 移动端:阅读器全屏,对话隐藏;关闭阅读器即回到对话 */
+  .main-split__reader { width: 100%; }
+  .main-split__chat--hidden { display: none; }
+}
 
 /* ===== 使用说明弹窗 ===== */
 .usage-steps { margin: 0; padding-left: 20px; line-height: 2.1; font-size: 14px; color: #303133; }

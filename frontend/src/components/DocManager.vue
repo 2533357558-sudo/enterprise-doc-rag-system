@@ -1,6 +1,9 @@
 <template>
   <div class="doc-manager">
-    <h3 class="doc-manager__title">文档库</h3>
+    <div class="doc-manager__head">
+      <h3 class="doc-manager__title">文档库</h3>
+      <el-button size="small" text type="primary" @click="openUsage">使用说明</el-button>
+    </div>
 
     <!-- ===== 拖拽上传(白名单 + 进度 + 重复检测) =====
      后端接口:POST /api/docs/upload(multipart,字段名 file)
@@ -37,12 +40,21 @@
           <el-tag v-else type="success" size="small">正常</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="52">
+      <el-table-column label="操作" width="92">
         <template #default="{ row }">
+          <el-button size="small" text type="primary" @click="openReader(row)">阅读</el-button>
           <el-button size="small" text type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 空间码:跨设备找回本访客空间(换浏览器输入同码即可回到同一文档库) -->
+    <div class="space-code">
+      <span class="space-code__label">空间码</span>
+      <el-input v-model="spaceCode" size="small" class="space-code__input" readonly @focus="copyCode" />
+      <el-button size="small" text @click="copyCode">复制</el-button>
+      <el-button size="small" text type="primary" @click="bindCode">绑定其他空间</el-button>
+    </div>
   </div>
 </template>
 
@@ -51,12 +63,37 @@ import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
 import { getVisitorId } from '../composables/useVisitorId'
+import { openReader } from '../composables/readerState'
+import { openUsage } from '../composables/noticeState'
 
 const docs = ref([])
 const uploading = ref(false)
 const progress = ref(0)
+const spaceCode = ref(getVisitorId())
 
 const WHITELIST = ['pdf', 'doc', 'docx', 'xlsx', 'pptx', 'md', 'txt']
+
+async function copyCode() {
+  try {
+    await navigator.clipboard.writeText(spaceCode.value)
+    ElMessage.success('空间码已复制')
+  } catch {
+    ElMessage.info('空间码:' + spaceCode.value)
+  }
+}
+
+/** 绑定其他空间码:输入已有的空间码,切换到那个访客空间(换设备找回文档库) */
+async function bindCode() {
+  try {
+    const { value } = await ElMessageBox.prompt('输入要绑定的空间码', '绑定空间', {
+      confirmButtonText: '绑定', cancelButtonText: '取消',
+      inputPattern: /^[A-Za-z0-9_-]{8,64}$/,
+      inputErrorMessage: '空间码格式不正确(8-64 位字母数字)'
+    })
+    localStorage.setItem('rag-visitor-id', value)
+    location.reload()
+  } catch { /* 用户取消 */ }
+}
 
 function extOf(name) {
   const i = name.lastIndexOf('.')
@@ -144,9 +181,17 @@ onMounted(load)
 
 <style scoped>
 .doc-manager { padding: 14px; }
-.doc-manager__title { margin: 0 0 12px; font-size: 15px; color: #303133; }
+.doc-manager__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.doc-manager__title { margin: 0; font-size: 15px; color: #303133; }
 .doc-upload { width: 100%; }
 .doc-upload :deep(.el-upload-dragger) { padding: 18px 8px; }
 .doc-progress { margin: 10px 0; }
 .doc-table { margin-top: 12px; }
+.space-code {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 14px; padding-top: 10px; border-top: 1px dashed #e4e7ed;
+  font-size: 12px; color: #909399;
+}
+.space-code__label { flex-shrink: 0; }
+.space-code__input { flex: 1; }
 </style>
