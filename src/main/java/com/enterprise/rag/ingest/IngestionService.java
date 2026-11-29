@@ -43,7 +43,13 @@ public class IngestionService {
     }
 
     public IngestionResult ingest(Path file) throws Exception {
-        String docId = sha256(file.toAbsolutePath().normalize().toString()).substring(0, 16);
+        return ingest(file, null);
+    }
+
+    /** 入库(tenantId 非空时按访客隔离:docId 租户化、元数据与块携带 tenantId、删除限定本租户)。 */
+    public IngestionResult ingest(Path file, String tenantId) throws Exception {
+        String scope = tenantId == null ? "" : tenantId + "|";
+        String docId = sha256(scope + file.toAbsolutePath().normalize()).substring(0, 16);
         String contentHash = sha256(Files.readString(file, StandardCharsets.ISO_8859_1));
 
         Map<String, Object> old = repo.getDocMeta(docId);
@@ -59,8 +65,8 @@ public class IngestionService {
 
         List<float[]> embeddings = embed(chunks);
 
-        repo.deleteChunksByDocId(docId);
-        repo.indexChunks(chunks, embeddings);
+        repo.deleteChunksByDocId(docId, tenantId);
+        repo.indexChunks(chunks, embeddings, tenantId);
 
         Map<String, Object> meta = new HashMap<>();
         meta.put("docId", docId);
@@ -71,6 +77,9 @@ public class IngestionService {
         meta.put("contentHash", contentHash);
         meta.put("chunkCount", chunks.size());
         meta.put("encodingIssue", parsed.encodingIssue());
+        if (tenantId != null) {
+            meta.put("tenantId", tenantId);
+        }
         repo.putDocMeta(docId, meta);
 
         return new IngestionResult(docId, parsed.fileName(), chunks.size(), newVersion,

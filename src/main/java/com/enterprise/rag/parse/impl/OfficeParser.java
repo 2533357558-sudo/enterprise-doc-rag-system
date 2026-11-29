@@ -32,6 +32,12 @@ public class OfficeParser implements DocumentParser {
 
     private static final DataFormatter FORMATTER = new DataFormatter();
 
+    static {
+        // 放宽 zip 膨胀率阈值:docx 内嵌字体(odttf)压缩比极高(实测 0.0099),
+        // POI 默认 0.01 会误判为 zip 炸弹拒绝正常文档;0.001 仍能拦截真正的炸弹
+        org.apache.poi.openxml4j.util.ZipSecureFile.setMinInflateRatio(0.001);
+    }
+
     @Override
     public List<String> supportedExtensions() {
         return List.of("doc", "docx", "xlsx", "pptx");

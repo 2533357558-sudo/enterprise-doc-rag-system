@@ -86,6 +86,7 @@ import { ref, nextTick, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import { useIsMobile } from '../composables/useIsMobile'
+import { getVisitorId } from '../composables/useVisitorId'
 
 const { isMobile } = useIsMobile()
 
@@ -119,7 +120,8 @@ function ask(q) {
   const msg = { role: 'assistant', content: '', streaming: true, citations: [], error: null, question: q }
   messages.value.push(msg)
 
-  eventSource = new EventSource('/api/chat/stream?q=' + encodeURIComponent(q))
+  // EventSource 无法自定义请求头,访客 ID 走 vid 查询参数
+  eventSource = new EventSource('/api/chat/stream?q=' + encodeURIComponent(q) + '&vid=' + encodeURIComponent(getVisitorId()))
   eventSource.addEventListener('delta', (e) => {
     const d = JSON.parse(e.data)
     msg.content += d.content

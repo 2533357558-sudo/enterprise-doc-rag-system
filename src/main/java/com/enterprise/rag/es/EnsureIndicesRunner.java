@@ -30,6 +30,7 @@ public class EnsureIndicesRunner implements ApplicationRunner {
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
             try {
                 repo.ensureIndices();
+                repo.ensureTenantField();
                 return;
             } catch (Exception e) {
                 if (attempt == MAX_RETRIES) {

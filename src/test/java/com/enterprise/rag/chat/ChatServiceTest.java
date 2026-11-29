@@ -12,6 +12,8 @@ import com.enterprise.rag.retrieval.SearchHit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -57,7 +59,7 @@ class ChatServiceTest {
     @Test
     void 阻塞式问答返回答案与引用() {
         List<SearchHit> hits = List.of(hit("c1", "内容A", 1, ""));
-        when(retrieval.search("问题?", ChatService.PROMPT_HITS)).thenReturn(hits);
+        when(retrieval.search(eq("问题?"), eq(ChatService.PROMPT_HITS), isNull())).thenReturn(hits);
         when(chatModel.call(anyString())).thenReturn("答案是 [1] 内容A。");
 
         Answer answer = service.answer("问题?");
@@ -68,7 +70,7 @@ class ChatServiceTest {
 
     @Test
     void 检索为空时直接拒答不调用模型() {
-        when(retrieval.search("不存在的问题?", ChatService.PROMPT_HITS)).thenReturn(List.of());
+        when(retrieval.search(eq("不存在的问题?"), eq(ChatService.PROMPT_HITS), isNull())).thenReturn(List.of());
 
         Answer answer = service.answer("不存在的问题?");
 

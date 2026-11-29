@@ -45,9 +45,14 @@ public class ChatService {
     /** 检索为空的固定拒答文案(不调用模型,杜绝空库幻觉)。 */
     public static final String NO_EVIDENCE = "未在文档中找到相关依据。(文档库为空或没有相关内容,请先上传文档)";
 
-    /** 阻塞式问答(M5 评测用)。 */
+    /** 阻塞式问答(评测用,无租户过滤)。 */
     public Answer answer(String query) {
-        List<SearchHit> hits = retrieval.search(query, PROMPT_HITS);
+        return answer(query, null);
+    }
+
+    /** 阻塞式问答(tenantId 非空时仅基于该访客的文档)。 */
+    public Answer answer(String query, String tenantId) {
+        List<SearchHit> hits = retrieval.search(query, PROMPT_HITS, tenantId);
         if (hits.isEmpty()) {
             return new Answer(NO_EVIDENCE, List.of());
         }
@@ -56,8 +61,8 @@ public class ChatService {
     }
 
     /** 流式问答(SSE 用):边生成边回调 delta,完成后返回完整答案与引用。 */
-    public Answer stream(String query, Consumer<String> onDelta) {
-        List<SearchHit> hits = retrieval.search(query, PROMPT_HITS);
+    public Answer stream(String query, Consumer<String> onDelta, String tenantId) {
+        List<SearchHit> hits = retrieval.search(query, PROMPT_HITS, tenantId);
         if (hits.isEmpty()) {
             onDelta.accept(NO_EVIDENCE);
             return new Answer(NO_EVIDENCE, List.of());

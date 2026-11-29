@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.enterprise.rag.docs.DocsService;
 import com.enterprise.rag.parse.ParserRegistry;
+import com.enterprise.rag.tenant.TenantResolver;
 
 /**
  * 文档管理 API(M6):
@@ -37,12 +39,18 @@ public class DocsController {
     }
 
     @GetMapping
-    public List<Map<String, Object>> list() throws Exception {
-        return docsService.list();
+    public List<Map<String, Object>> list(
+            @RequestHeader(value = TenantResolver.HEADER, required = false) String vid,
+            @RequestParam(value = TenantResolver.PARAM, required = false) String vidParam) throws Exception {
+        return docsService.list(TenantResolver.resolve(vid, vidParam));
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Map<String, Object> upload(@RequestParam("file") MultipartFile file) throws Exception {
+    public Map<String, Object> upload(
+            @RequestHeader(value = TenantResolver.HEADER, required = false) String vid,
+            @RequestParam(value = TenantResolver.PARAM, required = false) String vidParam,
+            @RequestParam("file") MultipartFile file) throws Exception {
+        String tenantId = TenantResolver.resolve(vid, vidParam);
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("文件为空");
         }
@@ -53,11 +61,14 @@ public class DocsController {
             throw new IllegalArgumentException("不支持的文件格式: " + name + "(支持: pdf/doc/docx/xlsx/pptx/md/txt)");
         }
         Path saved = docsService.saveUpload(file);
-        return docsService.ingest(saved);
+        return docsService.ingest(saved, tenantId);
     }
 
     @DeleteMapping("/{docId}")
-    public Map<String, Object> delete(@PathVariable String docId) throws Exception {
-        return docsService.delete(docId);
+    public Map<String, Object> delete(
+            @RequestHeader(value = TenantResolver.HEADER, required = false) String vid,
+            @RequestParam(value = TenantResolver.PARAM, required = false) String vidParam,
+            @PathVariable String docId) throws Exception {
+        return docsService.delete(docId, TenantResolver.resolve(vid, vidParam));
     }
 }

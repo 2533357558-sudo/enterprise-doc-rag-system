@@ -50,6 +50,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { UploadFilled } from '@element-plus/icons-vue'
+import { getVisitorId } from '../composables/useVisitorId'
 
 const docs = ref([])
 const uploading = ref(false)
@@ -83,6 +84,7 @@ function doUpload({ file }) {
   form.append('file', file)
   const xhr = new XMLHttpRequest()
   xhr.open('POST', '/api/docs/upload')
+  xhr.setRequestHeader('X-Visitor-Id', getVisitorId())
   xhr.upload.onprogress = (e) => {
     if (e.lengthComputable) progress.value = Math.round((e.loaded / e.total) * 90)
   }
@@ -111,7 +113,9 @@ function doUpload({ file }) {
 
 async function load() {
   try {
-    const resp = await fetch('/api/docs')
+    const resp = await fetch('/api/docs', {
+      headers: { 'X-Visitor-Id': getVisitorId() }
+    })
     docs.value = await resp.json()
   } catch (e) {
     ElMessage.error('文档列表加载失败,请确认后端已启动')
@@ -123,7 +127,10 @@ async function remove(row) {
     await ElMessageBox.confirm(`删除《${row.docName}》的全部索引分块?`, '确认删除', { type: 'warning' })
   } catch { return }
   try {
-    const resp = await fetch('/api/docs/' + row.docId, { method: 'DELETE' })
+    const resp = await fetch('/api/docs/' + row.docId, {
+      method: 'DELETE',
+      headers: { 'X-Visitor-Id': getVisitorId() }
+    })
     const r = await resp.json()
     ElMessage.success(`已删除 ${r.deletedChunks} 个分块`)
     load()

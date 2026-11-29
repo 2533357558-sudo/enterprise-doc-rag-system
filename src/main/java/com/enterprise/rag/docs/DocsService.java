@@ -45,9 +45,9 @@ public class DocsService {
         return target;
     }
 
-    /** 入库(同路径同内容自动跳过,即重复文件检测)。 */
-    public Map<String, Object> ingest(Path file) throws Exception {
-        var result = ingestionService.ingest(file);
+    /** 入库(同路径同内容自动跳过,即重复文件检测;按访客隔离)。 */
+    public Map<String, Object> ingest(Path file, String tenantId) throws Exception {
+        var result = ingestionService.ingest(file, tenantId);
         Map<String, Object> map = new HashMap<>();
         map.put("docName", result.docName());
         map.put("chunkCount", result.chunkCount());
@@ -57,12 +57,12 @@ public class DocsService {
         return map;
     }
 
-    public List<Map<String, Object>> list() throws IOException {
-        return repo.listDocMeta();
+    public List<Map<String, Object>> list(String tenantId) throws IOException {
+        return repo.listDocMeta(tenantId);
     }
 
-    public Map<String, Object> delete(String docId) throws IOException {
-        long deletedChunks = repo.deleteChunksByDocId(docId);
+    public Map<String, Object> delete(String docId, String tenantId) throws IOException {
+        long deletedChunks = repo.deleteChunksByDocId(docId, tenantId);
         repo.deleteDocMeta(docId);
         return Map.of("docId", docId, "deletedChunks", deletedChunks);
     }

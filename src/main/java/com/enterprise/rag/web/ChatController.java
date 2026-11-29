@@ -7,12 +7,14 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.enterprise.rag.chat.Answer;
 import com.enterprise.rag.chat.ChatService;
+import com.enterprise.rag.tenant.TenantResolver;
 
 /**
  * 问答 API(M4):
@@ -31,10 +33,13 @@ public class ChatController {
     }
 
     @GetMapping(value = "/api/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter chatStream(@RequestParam("q") String query) {
+    public SseEmitter chatStream(@RequestParam("q") String query,
+                                 @RequestHeader(value = TenantResolver.HEADER, required = false) String vid,
+                                 @RequestParam(value = TenantResolver.PARAM, required = false) String vidParam) {
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("问题不能为空");
         }
+        String tenantId = TenantResolver.resolve(vid, vidParam);
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
         emitter.onTimeout(emitter::complete);
         emitter.onError(t -> emitter.complete());
@@ -47,7 +52,7 @@ public class ChatController {
                 } catch (IOException e) {
                     throw new IllegalStateException("SSE 通道已断开", e);
                 }
-            });
+            }, tenantId);
             emitter.send(SseEmitter.event()
                     .name("done")
                     .data(Map.of("content", answer.content(), "citations", answer.citations()),
@@ -69,11 +74,13 @@ public class ChatController {
     }
 
     @PostMapping("/api/chat")
-    public Answer chat(@RequestBody Map<String, String> body) {
+    public Answer chat(@RequestBody Map<String, String> body,
+                       @RequestHeader(value = TenantResolver.HEADER, required = false) String vid,
+                       @RequestParam(value = TenantResolver.PARAM, required = false) String vidParam) {
         String query = body.get("q");
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("问题不能为空");
         }
-        return chatService.answer(query);
+        return chatService.answer(query, TenantResolver.resolve(vid, vidParam));
     }
 }

@@ -31,4 +31,16 @@ public class GlobalExceptionHandler {
     public Map<String, String> unsupported(UnsupportedOperationException e) {
         return Map.of("error", e.getMessage() == null ? "不支持的操作" : e.getMessage());
     }
+
+    /** 兜底:其余异常带根因信息返回,前端不再只看到无意义的 500 页面 */
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public Map<String, String> fallback(Exception e) {
+        Throwable root = e;
+        while (root.getCause() != null) {
+            root = root.getCause();
+        }
+        String msg = root.getMessage() == null ? e.getClass().getSimpleName() : root.getMessage();
+        return Map.of("error", "服务器处理失败: " + msg);
+    }
 }
