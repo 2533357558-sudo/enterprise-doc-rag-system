@@ -13,6 +13,7 @@ spring:
         options:
           model: qwen-plus
           temperature: 0.1   # 事实型问答:低温度减少发散
+          max-tokens: 800    # 答案长度上限:防脚本刷长回答烧 Token
       embedding:
         options:
           model: text-embedding-v4

@@ -32,6 +32,13 @@ public class GlobalExceptionHandler {
         return Map.of("error", e.getMessage() == null ? "不支持的操作" : e.getMessage());
     }
 
+    /** 限流:返回 429 */
+    @ExceptionHandler(com.enterprise.rag.tenant.RateLimitService.RateLimitedException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    public Map<String, String> rateLimited(Exception e) {
+        return Map.of("error", e.getMessage() == null ? "请求过于频繁" : e.getMessage());
+    }
+
     /** 兜底:其余异常带根因信息返回,前端不再只看到无意义的 500 页面 */
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)

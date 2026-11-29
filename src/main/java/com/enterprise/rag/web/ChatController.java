@@ -14,6 +14,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.enterprise.rag.chat.Answer;
 import com.enterprise.rag.chat.ChatService;
+import com.enterprise.rag.tenant.RateLimitService;
 import com.enterprise.rag.tenant.TenantResolver;
 
 /**
@@ -27,9 +28,11 @@ public class ChatController {
     private static final long SSE_TIMEOUT_MS = 300_000L;
 
     private final ChatService chatService;
+    private final RateLimitService rateLimitService;
 
-    public ChatController(ChatService chatService) {
+    public ChatController(ChatService chatService, RateLimitService rateLimitService) {
         this.chatService = chatService;
+        this.rateLimitService = rateLimitService;
     }
 
     @GetMapping(value = "/api/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -40,6 +43,9 @@ public class ChatController {
             throw new IllegalArgumentException("问题不能为空");
         }
         String tenantId = TenantResolver.resolve(vid, vidParam);
+        if (!rateLimitService.allow(tenantId)) {
+            throw new RateLimitService.RateLimitedException("请求过于频繁,请稍后再试");
+        }
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
         emitter.onTimeout(emitter::complete);
         emitter.onError(t -> emitter.complete());
@@ -81,6 +87,10 @@ public class ChatController {
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("问题不能为空");
         }
-        return chatService.answer(query, TenantResolver.resolve(vid, vidParam));
+        String tenantId = TenantResolver.resolve(vid, vidParam);
+        if (!rateLimitService.allow(tenantId)) {
+            throw new RateLimitService.RateLimitedException("请求过于频繁,请稍后再试");
+        }
+        return chatService.answer(query, tenantId);
     }
 }
