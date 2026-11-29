@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.enterprise.rag.es.EsChunkRepository;
 import com.enterprise.rag.ingest.IngestionService;
+import com.enterprise.rag.tenant.SpaceService;
 
 /**
  * 文档管理服务(M6):上传保存 → 走入库流水线(内容哈希不变自动跳过 = 重复检测);
@@ -23,12 +24,15 @@ public class DocsService {
 
     private final IngestionService ingestionService;
     private final EsChunkRepository repo;
+    private final SpaceService spaceService;
     private final Path docsDir;
 
     public DocsService(IngestionService ingestionService, EsChunkRepository repo,
+                       SpaceService spaceService,
                        @Value("${app.docs.dir:./docs-upload}") String docsDir) {
         this.ingestionService = ingestionService;
         this.repo = repo;
+        this.spaceService = spaceService;
         this.docsDir = Path.of(docsDir);
     }
 
@@ -62,22 +66,34 @@ public class DocsService {
     }
 
     public List<Map<String, Object>> list(String tenantId) throws IOException {
-        return repo.listDocMeta(tenantId);
+        return repo.listDocMeta(spaceService.scope(tenantId));
     }
 
+    /** 删除:仅限自己上传的文档(共享空间里他人文档不可删,防误删)。 */
     public Map<String, Object> delete(String docId, String tenantId) throws IOException {
+        if (tenantId == null) {
+            throw new IllegalArgumentException("缺少访客标识");
+        }
+        Map<String, Object> meta = repo.getDocMeta(docId);
+        if (meta == null) {
+            throw new IllegalArgumentException("文档不存在");
+        }
+        Object owner = meta.get("tenantId");
+        if (owner == null || !tenantId.equals(String.valueOf(owner))) {
+            throw new IllegalArgumentException("只能删除自己上传的文档(他人共享的文档不可删除)");
+        }
         long deletedChunks = repo.deleteChunksByDocId(docId, tenantId);
         repo.deleteDocMeta(docId);
         return Map.of("docId", docId, "deletedChunks", deletedChunks);
     }
 
-    /** 原文件在线查看:校验租户归属后流式返回(Content-Disposition inline,PDF 浏览器内嵌)。 */
+    /** 原文件在线查看:校验可见范围(自己+共享空间成员)后流式返回(PDF 浏览器内嵌)。 */
     public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> viewFile(
             String docId, String tenantId) throws IOException {
-        Map<String, Object> meta = repo.getDocMeta(docId);
-        if (meta == null || tenantId == null || !tenantId.equals(meta.get("tenantId"))) {
+        if (!canAccess(docId, tenantId)) {
             return org.springframework.http.ResponseEntity.notFound().build();
         }
+        Map<String, Object> meta = repo.getDocMeta(docId);
         Path file = Path.of(String.valueOf(meta.get("sourcePath")));
         if (!Files.isRegularFile(file)) {
             return org.springframework.http.ResponseEntity.notFound().build();
@@ -90,15 +106,27 @@ public class DocsService {
                 .body(new org.springframework.core.io.FileSystemResource(file));
     }
 
-    /** 文本阅读模式:块文本列表(租户校验同原文件)。 */
+    /** 文本阅读模式:块文本列表(可见范围校验同原文件)。 */
     public List<String> viewText(String docId, String tenantId) throws IOException {
-        Map<String, Object> meta = repo.getDocMeta(docId);
-        if (meta == null || tenantId == null || !tenantId.equals(meta.get("tenantId"))) {
+        if (!canAccess(docId, tenantId)) {
             throw new IllegalArgumentException("文档不存在或无权访问");
         }
-        return repo.chunksByDoc(docId, 500).stream()
+        return repo.chunksByDoc(docId, 500, spaceService.scope(tenantId)).stream()
                 .map(h -> h.text())
                 .toList();
+    }
+
+    /** 文档是否在访客可见范围内(自己 + 共享空间成员)。 */
+    private boolean canAccess(String docId, String tenantId) throws IOException {
+        if (tenantId == null) {
+            return false;
+        }
+        Map<String, Object> meta = repo.getDocMeta(docId);
+        if (meta == null || meta.get("tenantId") == null) {
+            return false;
+        }
+        List<String> scope = spaceService.scope(tenantId);
+        return scope != null && scope.contains(String.valueOf(meta.get("tenantId")));
     }
 
     private String mediaTypeOf(String name) {

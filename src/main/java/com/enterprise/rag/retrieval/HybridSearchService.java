@@ -36,12 +36,17 @@ public class HybridSearchService {
 
     /** 单路对照(评测工具用):纯 BM25。 */
     public List<SearchHit> searchBm25Only(String query, int topK) {
-        return searchBm25Only(query, topK, null);
+        return searchBm25Only(query, topK, (List<String>) null);
     }
 
     public List<SearchHit> searchBm25Only(String query, int topK, String tenantId) {
+        return searchBm25Only(query, topK, tenantId == null ? null : List.of(tenantId));
+    }
+
+    /** tenantIds 非空时限定可见范围(共享空间);null 表示不限租户。 */
+    public List<SearchHit> searchBm25Only(String query, int topK, List<String> tenantIds) {
         try {
-            return repo.searchBm25(query, topK, tenantId);
+            return repo.searchBm25(query, topK, tenantIds);
         } catch (java.io.IOException e) {
             throw new IllegalStateException("BM25 检索失败(ES 是否在运行?)", e);
         }
@@ -49,31 +54,41 @@ public class HybridSearchService {
 
     /** 单路对照(评测工具用):纯向量。 */
     public List<SearchHit> searchVectorOnly(String query, int topK) {
-        return searchVectorOnly(query, topK, null);
+        return searchVectorOnly(query, topK, (List<String>) null);
     }
 
     public List<SearchHit> searchVectorOnly(String query, int topK, String tenantId) {
+        return searchVectorOnly(query, topK, tenantId == null ? null : List.of(tenantId));
+    }
+
+    /** tenantIds 非空时限定可见范围(共享空间);null 表示不限租户。 */
+    public List<SearchHit> searchVectorOnly(String query, int topK, List<String> tenantIds) {
         float[] queryVector = embeddingModel.embed(query);
         try {
-            return repo.searchKnn(queryVector, topK, tenantId);
+            return repo.searchKnn(queryVector, topK, tenantIds);
         } catch (java.io.IOException e) {
             throw new IllegalStateException("向量检索失败(ES 是否在运行?)", e);
         }
     }
 
     public List<SearchHit> search(String query, int topK) {
-        return search(query, topK, null);
+        return search(query, topK, (List<String>) null);
     }
 
     /** tenantId 非空时检索仅限该访客上传的文档(对外 API 强制传,评测路径传 null)。 */
     public List<SearchHit> search(String query, int topK, String tenantId) {
+        return search(query, topK, tenantId == null ? null : List.of(tenantId));
+    }
+
+    /** tenantIds 非空时检索限定可见范围(共享空间:自己+成员);null 表示不限租户。 */
+    public List<SearchHit> search(String query, int topK, List<String> tenantIds) {
         float[] queryVector = embeddingModel.embed(query);
 
         final List<SearchHit> bm25Hits;
         final List<SearchHit> vectorHits;
         try {
-            bm25Hits = repo.searchBm25(query, props.getRankWindow(), tenantId);
-            vectorHits = repo.searchKnn(queryVector, props.getRankWindow(), tenantId);
+            bm25Hits = repo.searchBm25(query, props.getRankWindow(), tenantIds);
+            vectorHits = repo.searchKnn(queryVector, props.getRankWindow(), tenantIds);
         } catch (java.io.IOException e) {
             throw new IllegalStateException("检索引擎调用失败(ES 是否在运行?)", e);
         }

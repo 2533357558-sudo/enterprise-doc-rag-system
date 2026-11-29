@@ -8,12 +8,14 @@ import org.springframework.ai.chat.model.ChatModel;
 
 import com.enterprise.rag.retrieval.HybridSearchService;
 import com.enterprise.rag.retrieval.SearchHit;
+import com.enterprise.rag.tenant.SpaceService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
+
+import org.mockito.ArgumentMatchers;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,13 +25,17 @@ class ChatServiceTest {
 
     private HybridSearchService retrieval;
     private ChatModel chatModel;
+    private SpaceService spaceService;
     private ChatService service;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws java.io.IOException {
         retrieval = mock(HybridSearchService.class);
         chatModel = mock(ChatModel.class);
-        service = new ChatService(retrieval, chatModel);
+        spaceService = mock(SpaceService.class);
+        // Mockito 对 List 返回类型默认给空列表而非 null;评测路径(tenantId=null)需显式返回 null 表示不限租户
+        when(spaceService.scope(ArgumentMatchers.isNull())).thenReturn(null);
+        service = new ChatService(retrieval, chatModel, spaceService);
     }
 
     private SearchHit hit(String id, String text, Integer page, String section) {
@@ -59,7 +65,8 @@ class ChatServiceTest {
     @Test
     void 阻塞式问答返回答案与引用() {
         List<SearchHit> hits = List.of(hit("c1", "内容A", 1, ""));
-        when(retrieval.search(eq("问题?"), eq(ChatService.PROMPT_HITS), isNull())).thenReturn(hits);
+        when(retrieval.search(eq("问题?"), eq(ChatService.PROMPT_HITS),
+                ArgumentMatchers.<List<String>>isNull())).thenReturn(hits);
         when(chatModel.call(anyString())).thenReturn("答案是 [1] 内容A。");
 
         Answer answer = service.answer("问题?");
@@ -69,8 +76,23 @@ class ChatServiceTest {
     }
 
     @Test
+    void 共享空间问答检索范围包含空间成员() throws java.io.IOException {
+        List<SearchHit> hits = List.of(hit("c1", "内容A", 1, ""));
+        when(spaceService.scope("tenantA")).thenReturn(List.of("tenantA", "tenantB"));
+        when(retrieval.search(eq("问题?"), eq(ChatService.PROMPT_HITS), eq(List.of("tenantA", "tenantB"))))
+                .thenReturn(hits);
+        when(chatModel.call(anyString())).thenReturn("答案是 [1] 内容A。");
+
+        Answer answer = service.answer("问题?", "tenantA");
+
+        assertThat(answer.citations()).isEqualTo(hits);
+        verify(retrieval).search("问题?", ChatService.PROMPT_HITS, List.of("tenantA", "tenantB"));
+    }
+
+    @Test
     void 检索为空时直接拒答不调用模型() {
-        when(retrieval.search(eq("不存在的问题?"), eq(ChatService.PROMPT_HITS), isNull())).thenReturn(List.of());
+        when(retrieval.search(eq("不存在的问题?"), eq(ChatService.PROMPT_HITS),
+                ArgumentMatchers.<List<String>>isNull())).thenReturn(List.of());
 
         Answer answer = service.answer("不存在的问题?");
 

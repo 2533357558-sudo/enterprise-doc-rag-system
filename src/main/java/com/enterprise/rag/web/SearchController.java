@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.enterprise.rag.retrieval.HybridSearchService;
 import com.enterprise.rag.retrieval.SearchHit;
+import com.enterprise.rag.tenant.SpaceService;
 import com.enterprise.rag.tenant.TenantResolver;
 
 /**
@@ -19,9 +20,11 @@ import com.enterprise.rag.tenant.TenantResolver;
 public class SearchController {
 
     private final HybridSearchService searchService;
+    private final SpaceService spaceService;
 
-    public SearchController(HybridSearchService searchService) {
+    public SearchController(HybridSearchService searchService, SpaceService spaceService) {
         this.searchService = searchService;
+        this.spaceService = spaceService;
     }
 
     @GetMapping("/api/search")
@@ -34,12 +37,21 @@ public class SearchController {
             throw new IllegalArgumentException("查询词不能为空");
         }
         String tenantId = TenantResolver.resolve(vid, vidParam);
+        List<String> scope = scopeOf(tenantId);
         int k = topK > 0 ? topK : 8;
         return switch (mode) {
-            case "bm25" -> searchService.searchBm25Only(query, k, tenantId);
-            case "vector" -> searchService.searchVectorOnly(query, k, tenantId);
-            case "hybrid" -> searchService.search(query, k, tenantId);
+            case "bm25" -> searchService.searchBm25Only(query, k, scope);
+            case "vector" -> searchService.searchVectorOnly(query, k, scope);
+            case "hybrid" -> searchService.search(query, k, scope);
             default -> throw new IllegalArgumentException("mode 仅支持 bm25/vector/hybrid");
         };
+    }
+
+    private List<String> scopeOf(String tenantId) {
+        try {
+            return spaceService.scope(tenantId);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("共享空间信息读取失败(ES 是否在运行?)", e);
+        }
     }
 }

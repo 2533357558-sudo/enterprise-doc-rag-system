@@ -160,12 +160,19 @@ public class EsChunkRepository {
 
     /** 文档注册表列表(tenantId 非空时仅返回本访客的文档)。 */
     public List<Map<String, Object>> listDocMeta(String tenantId) throws IOException {
+        return listDocMeta(tenantId == null ? null : List.of(tenantId));
+    }
+
+    /** 文档注册表列表(tenantIds 非空时返回可见范围内所有成员的文档;共享空间用)。 */
+    public List<Map<String, Object>> listDocMeta(List<String> tenantIds) throws IOException {
         SearchResponse<Map> resp;
-        if (tenantId == null) {
-            resp = client.search(s -> s.index(DOCS_INDEX).size(100), Map.class);
+        if (tenantIds == null) {
+            resp = client.search(s -> s.index(DOCS_INDEX).size(200), Map.class);
+        } else if (tenantIds.isEmpty()) {
+            return List.of();
         } else {
-            resp = client.search(s -> s.index(DOCS_INDEX).size(100)
-                    .query(q -> q.term(t -> t.field("tenantId").value(tenantId))), Map.class);
+            resp = client.search(s -> s.index(DOCS_INDEX).size(200)
+                    .query(tenantTerms(tenantIds)), Map.class);
         }
         List<Map<String, Object>> list = new java.util.ArrayList<>();
         for (Hit<Map> h : resp.hits().hits()) {
@@ -215,8 +222,21 @@ public class EsChunkRepository {
 
     /** 按文档取块,按 chunkIndex 升序(M5 总结题采样用)。 */
     public List<SearchHit> chunksByDoc(String docId, int limit) throws IOException {
+        return chunksByDoc(docId, limit, null);
+    }
+
+    /** 按文档取块(tenantIds 非空时限定可见范围,防越权读他人块)。 */
+    public List<SearchHit> chunksByDoc(String docId, int limit, List<String> tenantIds) throws IOException {
+        if (tenantIds != null && tenantIds.isEmpty()) {
+            return List.of();
+        }
+        var qb = new co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery.Builder()
+                .must(m -> m.term(t -> t.field("docId").value(docId)));
+        if (tenantIds != null) {
+            qb.filter(tenantTerms(tenantIds));
+        }
         SearchResponse<Map> resp = client.search(s -> s.index(CHUNKS_INDEX)
-                .query(q -> q.term(t -> t.field("docId").value(docId)))
+                .query(q -> q.bool(qb.build()))
                 .size(limit)
                 .sort(so -> so.field(f -> f.field("chunkIndex")
                         .order(co.elastic.clients.elasticsearch._types.SortOrder.Asc)))
@@ -228,21 +248,37 @@ public class EsChunkRepository {
 
     /** BM25 关键词召回(中文经 smartcn 分词;tenantId 非空时限定本访客文档)。 */
     public List<SearchHit> searchBm25(String query, int size, String tenantId) throws IOException {
+        return searchBm25(query, size, tenantId == null ? null : List.of(tenantId));
+    }
+
+    /** BM25 关键词召回(tenantIds 非空时限定可见范围;空列表表示无可见文档)。 */
+    public List<SearchHit> searchBm25(String query, int size, List<String> tenantIds) throws IOException {
+        if (tenantIds != null && tenantIds.isEmpty()) {
+            return List.of();
+        }
         var builder = new co.elastic.clients.elasticsearch.core.SearchRequest.Builder()
                 .index(CHUNKS_INDEX)
                 .query(q -> q.match(m -> m.field("text").query(query)))
                 .size(size)
                 .source(src -> src.filter(f -> f.excludes("embedding")));
-        if (tenantId != null) {
+        if (tenantIds != null) {
             builder.query(q -> q.bool(b -> b
                     .must(m -> m.match(mm -> mm.field("text").query(query)))
-                    .filter(f -> f.term(t -> t.field("tenantId").value(tenantId)))));
+                    .filter(tenantTerms(tenantIds))));
         }
         return toHits(client.search(builder.build(), Map.class));
     }
 
     /** 稠密向量召回(cosine,int8_hnsw 索引;tenantId 非空时把租户过滤放进 knn 内部,避免后过滤丢召回)。 */
     public List<SearchHit> searchKnn(float[] vector, int size, String tenantId) throws IOException {
+        return searchKnn(vector, size, tenantId == null ? null : List.of(tenantId));
+    }
+
+    /** 稠密向量召回(tenantIds 非空时把可见范围过滤放进 knn 内部;空列表表示无可见文档)。 */
+    public List<SearchHit> searchKnn(float[] vector, int size, List<String> tenantIds) throws IOException {
+        if (tenantIds != null && tenantIds.isEmpty()) {
+            return List.of();
+        }
         List<Float> qv = new ArrayList<>(vector.length);
         for (float f : vector) {
             qv.add(f);
@@ -251,14 +287,21 @@ public class EsChunkRepository {
                 .knn(k -> {
                     var kb = k.field("embedding").queryVector(qv)
                             .k(size).numCandidates(Math.max(100, size * 2));
-                    if (tenantId != null) {
-                        kb.filter(List.of(co.elastic.clients.elasticsearch._types.query_dsl.Query.of(
-                                q -> q.term(t -> t.field("tenantId").value(tenantId)))));
+                    if (tenantIds != null) {
+                        kb.filter(List.of(tenantTerms(tenantIds)));
                     }
                     return kb;
                 })
                 .size(size)
                 .source(src -> src.filter(f -> f.excludes("embedding"))), Map.class));
+    }
+
+    /** tenantId 多值 terms 过滤(共享空间可见范围)。 */
+    private Query tenantTerms(List<String> tenantIds) {
+        return Query.of(q -> q.terms(t -> t.field("tenantId")
+                .terms(tt -> tt.value(tenantIds.stream()
+                        .map(co.elastic.clients.elasticsearch._types.FieldValue::of)
+                        .toList()))));
     }
 
     @SuppressWarnings("unchecked")

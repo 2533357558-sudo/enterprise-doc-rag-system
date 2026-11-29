@@ -20,9 +20,11 @@ public class EnsureIndicesRunner implements ApplicationRunner {
     private static final long RETRY_INTERVAL_MS = 2000;
 
     private final EsChunkRepository repo;
+    private final com.enterprise.rag.tenant.SpaceService spaceService;
 
-    public EnsureIndicesRunner(EsChunkRepository repo) {
+    public EnsureIndicesRunner(EsChunkRepository repo, com.enterprise.rag.tenant.SpaceService spaceService) {
         this.repo = repo;
+        this.spaceService = spaceService;
     }
 
     @Override
@@ -31,6 +33,7 @@ public class EnsureIndicesRunner implements ApplicationRunner {
             try {
                 repo.ensureIndices();
                 repo.ensureTenantField();
+                spaceService.ensureIndex();
                 return;
             } catch (Exception e) {
                 if (attempt == MAX_RETRIES) {

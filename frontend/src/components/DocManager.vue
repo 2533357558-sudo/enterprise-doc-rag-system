@@ -36,24 +36,37 @@
       </el-table-column>
       <el-table-column label="状态" width="66">
         <template #default="{ row }">
-          <el-tag v-if="row.encodingIssue" type="warning" size="small">编码可疑</el-tag>
+          <el-tag v-if="!isMine(row)" type="info" size="small">共享</el-tag>
+          <el-tag v-else-if="row.encodingIssue" type="warning" size="small">编码可疑</el-tag>
           <el-tag v-else type="success" size="small">正常</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="92">
         <template #default="{ row }">
           <el-button size="small" text type="primary" @click="openReader(row)">阅读</el-button>
-          <el-button size="small" text type="danger" @click="remove(row)">删除</el-button>
+          <el-button v-if="isMine(row)" size="small" text type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <!-- 空间码:跨设备找回本访客空间(换浏览器输入同码即可回到同一文档库) -->
+    <!-- 空间码:我的空间码(分享给他人合并共享)+ 加入/解绑 -->
     <div class="space-code">
-      <span class="space-code__label">空间码</span>
-      <el-input v-model="spaceCode" size="small" class="space-code__input" readonly @focus="copyCode" />
-      <el-button size="small" text @click="copyCode">复制</el-button>
-      <el-button size="small" text type="primary" @click="bindCode">绑定其他空间</el-button>
+      <div class="space-code__row">
+        <span class="space-code__label">空间码</span>
+        <el-input v-model="spaceCode" size="small" class="space-code__input" readonly @focus="copyCode" />
+        <el-button size="small" text @click="copyCode">复制</el-button>
+      </div>
+      <div class="space-code__row">
+        <template v-if="joinedCode">
+          <el-tag size="small" type="success" class="space-code__joined">已加入 {{ joinedCode }} · {{ memberCount }} 人</el-tag>
+          <el-button size="small" text type="warning" @click="leaveSpace">解绑</el-button>
+        </template>
+        <template v-else>
+          <el-button size="small" text type="primary" @click="bindCode">绑定空间</el-button>
+          <span class="space-code__hint">把你的空间码发给他人,对方绑定后文档库合并共享</span>
+        </template>
+      </div>
+      <div v-if="joinedCode" class="space-code__hint">共享中:可看可问所有成员文档,删除仅限自己上传的</div>
     </div>
   </div>
 </template>
@@ -70,8 +83,16 @@ const docs = ref([])
 const uploading = ref(false)
 const progress = ref(0)
 const spaceCode = ref(getVisitorId())
+const myVid = getVisitorId()
+const joinedCode = ref('')
+const memberCount = ref(0)
 
 const WHITELIST = ['pdf', 'doc', 'docx', 'xlsx', 'pptx', 'md', 'txt']
+
+/** 文档是否自己上传(共享空间里他人文档带「共享」标签且不可删除) */
+function isMine(row) {
+  return !row.tenantId || row.tenantId === myVid
+}
 
 async function copyCode() {
   try {
@@ -82,17 +103,66 @@ async function copyCode() {
   }
 }
 
-/** 绑定其他空间码:输入已有的空间码,切换到那个访客空间(换设备找回文档库) */
+/** 绑定空间码:加入共享空间(文档库合并;解绑后自己上传的文档保留,他人的消失) */
 async function bindCode() {
   try {
-    const { value } = await ElMessageBox.prompt('输入要绑定的空间码', '绑定空间', {
-      confirmButtonText: '绑定', cancelButtonText: '取消',
-      inputPattern: /^[A-Za-z0-9_-]{8,64}$/,
-      inputErrorMessage: '空间码格式不正确(8-64 位字母数字)'
+    const { value } = await ElMessageBox.prompt(
+      '输入对方分享给你的空间码,绑定后你们的文档库合并共享',
+      '绑定空间', {
+        confirmButtonText: '绑定', cancelButtonText: '取消',
+        inputPattern: /^[A-Za-z0-9_-]{8,64}$/,
+        inputErrorMessage: '空间码格式不正确(8-64 位字母数字)'
+      })
+    await fetch('/api/space/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Visitor-Id': myVid },
+      body: JSON.stringify({ code: value })
+    }).then(r => {
+      if (!r.ok) return r.text().then(t => { throw new Error(parseErr(t)) })
+      return r.json()
     })
-    localStorage.setItem('rag-visitor-id', value)
-    location.reload()
-  } catch { /* 用户取消 */ }
+    ElMessage.success('已加入共享空间,文档库已合并')
+    await refreshAll()
+  } catch (e) {
+    if (e && e.message) ElMessage.error(e.message)
+  }
+}
+
+/** 解绑:退出共享空间,恢复自己的文档库 */
+async function leaveSpace() {
+  try {
+    await ElMessageBox.confirm('解绑后将只显示自己上传的文档,确定解绑?', '解绑空间', { type: 'warning' })
+  } catch { return }
+  try {
+    await fetch('/api/space/leave', { method: 'POST', headers: { 'X-Visitor-Id': myVid } })
+    ElMessage.success('已解绑,恢复自己的文档库')
+    await refreshAll()
+  } catch (e) {
+    ElMessage.error('解绑失败')
+  }
+}
+
+function parseErr(text) {
+  try { return JSON.parse(text).message || text } catch { return text }
+}
+
+/** 刷新空间信息 + 文档列表 */
+async function refreshAll() {
+  await Promise.all([loadSpaceInfo(), load()])
+}
+
+/** 拉取共享空间信息(加入状态/人数) */
+async function loadSpaceInfo() {
+  try {
+    const resp = await fetch('/api/space/info', {
+      headers: { 'X-Visitor-Id': myVid }
+    })
+    const r = await resp.json()
+    joinedCode.value = r.joinedCode || ''
+    memberCount.value = r.memberCount || 0
+  } catch {
+    /* 空间信息加载失败不阻塞主流程 */
+  }
 }
 
 function extOf(name) {
@@ -134,7 +204,7 @@ function doUpload({ file }) {
       if (r.unchanged) {
         ElMessage.info('内容与库中版本一致,已跳过(重复文件)')
       } else {
-        ElMessage.success(`入库完成:${r.chunkCount} 个分块(v${r.docVersion})${r.encodingIssue ? ',注意:编码可疑' : ''}`)
+        ElMessage.success(`入库完成:${r.chunkCount} 个分块(v${r.docVersion})${r.encodingIssue ? ',注意:编码可疑' : ''}${joinedCode.value ? ',已共享给空间成员' : ''}`)
       }
       load()
     } else {
@@ -177,7 +247,7 @@ async function remove(row) {
   }
 }
 
-onMounted(load)
+onMounted(() => { load(); loadSpaceInfo() })
 </script>
 
 <style scoped>
@@ -189,10 +259,15 @@ onMounted(load)
 .doc-progress { margin: 10px 0; }
 .doc-table { margin-top: 12px; }
 .space-code {
-  display: flex; align-items: center; gap: 6px;
   margin-top: 14px; padding-top: 10px; border-top: 1px dashed #e4e7ed;
   font-size: 12px; color: #909399;
 }
+.space-code__row {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-bottom: 6px;
+}
 .space-code__label { flex-shrink: 0; }
 .space-code__input { flex: 1; }
+.space-code__joined { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.space-code__hint { display: block; margin-top: 4px; color: #a8abb2; line-height: 1.6; }
 </style>
