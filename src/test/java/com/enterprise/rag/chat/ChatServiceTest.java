@@ -10,8 +10,11 @@ import com.enterprise.rag.retrieval.HybridSearchService;
 import com.enterprise.rag.retrieval.SearchHit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ChatServiceTest {
@@ -61,5 +64,18 @@ class ChatServiceTest {
 
         assertThat(answer.content()).contains("[1]");
         assertThat(answer.citations()).isEqualTo(hits);
+    }
+
+    @Test
+    void 检索为空时直接拒答不调用模型() {
+        when(retrieval.search("不存在的问题?", ChatService.PROMPT_HITS)).thenReturn(List.of());
+
+        Answer answer = service.answer("不存在的问题?");
+
+        assertThat(answer.content()).contains("未在文档中找到相关依据");
+        assertThat(answer.citations()).isEmpty();
+        // 模型绝不能被调用(空库幻觉根因)
+        verify(chatModel, never()).call(anyString());
+        verify(chatModel, never()).stream(any(org.springframework.ai.chat.prompt.Prompt.class));
     }
 }
