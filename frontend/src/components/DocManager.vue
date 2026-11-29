@@ -169,8 +169,9 @@ async function remove(row) {
       headers: { 'X-Visitor-Id': getVisitorId() }
     })
     const r = await resp.json()
+    // 本地立即移除(后端已强制刷新索引,删除即刻生效;无需等重新拉列表)
+    docs.value = docs.value.filter(d => d.docId !== row.docId)
     ElMessage.success(`已删除 ${r.deletedChunks} 个分块`)
-    load()
   } catch (e) {
     ElMessage.error('删除失败')
   }

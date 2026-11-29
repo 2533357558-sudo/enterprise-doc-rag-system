@@ -178,9 +178,9 @@ public class EsChunkRepository {
         return list;
     }
 
-    /** 删除文档注册条目。 */
+    /** 删除文档注册条目(强制刷新,删除后立即可见于列表,不依赖默认 1 秒近实时刷新)。 */
     public void deleteDocMeta(String docId) throws IOException {
-        client.delete(d -> d.index(DOCS_INDEX).id(docId));
+        client.delete(d -> d.index(DOCS_INDEX).id(docId).refresh(Refresh.True));
     }
 
     /** 列出块(M5 出题采样用;embedding 不返回)。 */
