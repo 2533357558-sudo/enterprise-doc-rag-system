@@ -64,8 +64,8 @@
       </div>
     </div>
 
-    <!-- ===== 溯源抽屉:右侧滑出,展示 SearchHit 完整字段 ===== -->
-    <el-drawer v-model="citeVisible" title="引用溯源" size="42%">
+    <!-- ===== 溯源抽屉:右侧滑出,展示 SearchHit 完整字段(移动端近全屏) ===== -->
+    <el-drawer v-model="citeVisible" title="引用溯源" :size="isMobile ? '92%' : '42%'">
       <div v-if="citation" class="citation">
         <el-descriptions :column="1" border size="small">
           <el-descriptions-item label="文档名称">{{ citation.docName }}</el-descriptions-item>
@@ -85,6 +85,9 @@
 import { ref, nextTick, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
+import { useIsMobile } from '../composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 // ============================================================
 // 后端接口对接点(开发环境经 vite 代理 /api → http://localhost:8080):
@@ -242,6 +245,21 @@ onBeforeUnmount(() => { if (eventSource) eventSource.close() })
 .chat-input__row { display: flex; gap: 10px; align-items: flex-end; }
 .chat-input__row .el-textarea { flex: 1; }
 .chat-input__send { height: 40px; }
+
+/* ===== 移动端适配(ios/Android 浏览器) ===== */
+@media (max-width: 768px) {
+  .chat-messages { padding: 12px 10px; }
+  .message { gap: 8px; margin-bottom: 14px; }
+  .message__avatar { width: 32px; height: 32px; font-size: 11px; }
+  .message__bubble {
+    max-width: 84%; padding: 9px 12px; font-size: 14px; line-height: 1.65;
+  }
+  .chat-input { padding: 10px 10px 12px; }
+  .chat-input__hint { font-size: 11px; margin-bottom: 6px; }
+  .chat-input__send { height: 44px; min-width: 64px; padding: 0 12px; }
+  /* 移动端软键盘弹出时,给消息区留出余量 */
+  .chat-panel { height: 100%; }
+}
 
 /* ===== 溯源抽屉内容 ===== */
 .citation__title { margin: 16px 0 8px; font-size: 14px; }
