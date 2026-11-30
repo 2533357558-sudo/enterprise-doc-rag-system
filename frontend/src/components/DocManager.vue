@@ -41,9 +41,10 @@
           <el-tag v-else type="success" size="small">正常</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="92">
+      <el-table-column label="操作" width="134">
         <template #default="{ row }">
           <el-button size="small" text type="primary" @click="openReader(row)">阅读</el-button>
+          <el-button size="small" text type="primary" @click="download(row)">下载</el-button>
           <el-button v-if="isMine(row)" size="small" text type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -242,6 +243,16 @@ async function load() {
   } catch (e) {
     ElMessage.error('文档列表加载失败,请确认后端已启动')
   }
+}
+
+/** 下载原文件:浏览器原生触发(带 vid 参数,空间内/外可见范围的文档均可下载) */
+function download(row) {
+  const a = document.createElement('a')
+  a.href = '/api/docs/' + row.docId + '/download?vid=' + encodeURIComponent(myVid)
+  a.download = row.docName || ''
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
 }
 
 async function remove(row) {

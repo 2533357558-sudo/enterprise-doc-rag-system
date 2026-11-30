@@ -73,6 +73,15 @@ public class DocsController {
         return docsService.viewFile(docId, TenantResolver.resolve(vid, vidParam));
     }
 
+    /** 下载原文件(空间内/空间外可见范围内的文档均可下载;vid 查询参数供浏览器直接打开)。 */
+    @GetMapping("/{docId}/download")
+    public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> download(
+            @RequestHeader(value = TenantResolver.HEADER, required = false) String vid,
+            @RequestParam(value = TenantResolver.PARAM, required = false) String vidParam,
+            @PathVariable String docId) throws Exception {
+        return docsService.download(docId, TenantResolver.resolve(vid, vidParam));
+    }
+
     /** 文本阅读模式:返回该文档已解析的全部块文本(Word/Excel 等无法浏览器内嵌渲染的格式)。 */
     @GetMapping("/{docId}/text")
     public java.util.List<String> viewText(

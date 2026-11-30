@@ -90,6 +90,17 @@ public class DocsService {
     /** 原文件在线查看:校验可见范围(自己+共享空间成员)后流式返回(PDF 浏览器内嵌)。 */
     public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> viewFile(
             String docId, String tenantId) throws IOException {
+        return fileResponse(docId, tenantId, true);
+    }
+
+    /** 原文件下载:空间内/空间外可见范围内的文档均可下载(attachment,浏览器保存为原文件名)。 */
+    public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> download(
+            String docId, String tenantId) throws IOException {
+        return fileResponse(docId, tenantId, false);
+    }
+
+    private org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> fileResponse(
+            String docId, String tenantId, boolean inline) throws IOException {
         if (!canAccess(docId, tenantId)) {
             return org.springframework.http.ResponseEntity.notFound().build();
         }
@@ -100,9 +111,10 @@ public class DocsService {
         }
         String contentType = mediaTypeOf(file.getFileName().toString());
         String filename = String.valueOf(meta.get("docName")).replace("\"", "");
+        String disposition = (inline ? "inline" : "attachment") + "; filename=\"" + filename + "\"";
         return org.springframework.http.ResponseEntity.ok()
                 .header(org.springframework.http.HttpHeaders.CONTENT_TYPE, contentType)
-                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, disposition)
                 .body(new org.springframework.core.io.FileSystemResource(file));
     }
 
