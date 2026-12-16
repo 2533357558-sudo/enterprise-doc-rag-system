@@ -18,6 +18,22 @@ jobs:
           git fetch --no-tags --depth=1 https://github.com/2533357558-sudo/enterprise-doc-rag-system.git 3c8b44e568927711c555726e2a7a84f630b3a01a
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "3c8b44e568927711c555726e2a7a84f630b3a01a"
+      - name: Run fresh Elasticsearch container independently
+        run: |
+          docker compose up -d --build elasticsearch
+          curl --retry 30 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:9200/
+          curl -fsS -H 'Content-Type: application/json' --data '{"analyzer":"smartcn","text":"企业文档智能问答"}' http://127.0.0.1:9200/_analyze | jq -e '[.tokens[].token] == ["企业","文档","智能","问答"]'
+          curl -fsS -X PUT -H 'Content-Type: application/json' --data '{"mappings":{"properties":{"text":{"type":"text","analyzer":"smartcn","search_analyzer":"smartcn"}}}}' http://127.0.0.1:9200/compose-smartcn-probe | jq -e '.acknowledged'
+          docker compose down --volumes --remove-orphans
+      - name: Use Maven Central mirror only in this test workspace
+        run: |
+          cat > ci-maven-settings.xml <<'XML'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <mirrors><mirror><id>central-google-mirror</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors>
+          </settings>
+          XML
+          sed -i '/^COPY pom.xml/i COPY ci-maven-settings.xml /tmp/ci-maven-settings.xml' Dockerfile
+          sed -i 's/^RUN mvn /RUN mvn --settings \/tmp\/ci-maven-settings.xml /' Dockerfile
       - name: Build and verify fresh Compose stack
         shell: bash
         run: |
