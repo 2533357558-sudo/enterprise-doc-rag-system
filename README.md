@@ -38,25 +38,33 @@
 | Node.js | 20+ |
 | 阿里云百炼 API Key | 免费额度即可 |
 
-### 步骤
+### Docker Compose 一键启动
 
 ```bash
-# 1. 克隆仓库
-git clone https://github.com/<your-account>/enterprise-doc-rag-system.git
+git clone https://github.com/2533357558-sudo/enterprise-doc-rag-system.git
 cd enterprise-doc-rag-system
+export DASHSCOPE_API_KEY="sk-xxx" # 替换为自己的 Key，勿提交
 
-# 2. 启动 Elasticsearch(单节点,smartcn 中文分词插件)
+docker compose up -d --build
+```
+
+Compose 会构建自带 `analysis-smartcn` 中文分词插件的 Elasticsearch 8.18.1 镜像。启动后打开 http://localhost，后端健康检查为 http://localhost:8080/api/health。
+
+### 本机开发
+
+按上面的方法克隆仓库。然后在两个终端分别启动 Elasticsearch 和后端，再启动前端：
+
+```bash
+# 1. 启动 Elasticsearch(单节点,smartcn 中文分词插件)
 # 本机:下载 ES 8.18 zip,解压后安装插件并启动
 bin/elasticsearch-plugin install analysis-smartcn
 bin/elasticsearch
-# 或 Docker(推荐):
-# docker compose up -d elasticsearch
 
-# 3. 配置并启动后端(Key 经环境变量注入,勿写入配置文件)
+# 2. 配置并启动后端(Key 经环境变量注入,勿写入配置文件)
 export DASHSCOPE_API_KEY="sk-xxx"
 mvn spring-boot:run
 
-# 4. 启动前端
+# 3. 启动前端
 cd frontend
 npm install
 npm run dev        # 打开 http://localhost:5173
