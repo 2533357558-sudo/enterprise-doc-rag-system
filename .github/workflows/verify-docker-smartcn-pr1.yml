@@ -21,7 +21,7 @@ jobs:
       - name: Run fresh Elasticsearch container independently
         run: |
           docker compose up -d --build elasticsearch
-          curl --retry 30 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:9200/
+          curl --retry 45 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:9200/
           curl -fsS -H 'Content-Type: application/json' --data '{"analyzer":"smartcn","text":"企业文档智能问答"}' http://127.0.0.1:9200/_analyze | jq -e '[.tokens[].token] == ["企业","文档","智能","问答"]'
           curl -fsS -X PUT -H 'Content-Type: application/json' --data '{"mappings":{"properties":{"text":{"type":"text","analyzer":"smartcn","search_analyzer":"smartcn"}}}}' http://127.0.0.1:9200/compose-smartcn-probe | jq -e '.acknowledged'
           docker compose down --volumes --remove-orphans
