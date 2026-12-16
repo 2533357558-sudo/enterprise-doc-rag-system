@@ -1,0 +1,46 @@
+name: Docker first-start verification for PR 1
+on:
+  push:
+    branches:
+      - verify/docker-smartcn-pr1
+permissions: {}
+jobs:
+  compose-first-start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      DASHSCOPE_API_KEY: smoke-test-not-a-real-key
+      COMPOSE_PROJECT_NAME: rag-smartcn-smoke
+    steps:
+      - name: Fetch exact PR source
+        run: |
+          git init .
+          git fetch --no-tags --depth=1 https://github.com/2533357558-sudo/enterprise-doc-rag-system.git 3c8b44e568927711c555726e2a7a84f630b3a01a
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "3c8b44e568927711c555726e2a7a84f630b3a01a"
+      - name: Build and verify fresh Compose stack
+        shell: bash
+        run: |
+          docker compose up -d --build
+          ready=false
+          for _ in {1..90}; do
+            if curl -fsS http://127.0.0.1:8080/api/health > /tmp/health.json 2>/dev/null &&
+               curl -fsS http://127.0.0.1:9200/rag-chunks/_mapping > /tmp/mapping.json 2>/dev/null &&
+               curl -fsSI http://127.0.0.1:9200/rag-docs >/dev/null 2>&1 &&
+               curl -fsS http://127.0.0.1/ >/tmp/frontend.html 2>/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = true
+          jq -e '.status == "up"' /tmp/health.json
+          jq -e '."rag-chunks".mappings.properties.text | .analyzer == "smartcn" and .search_analyzer == "smartcn"' /tmp/mapping.json
+          test -s /tmp/frontend.html
+          curl -fsS -H 'Content-Type: application/json' --data '{"analyzer":"smartcn","text":"企业文档智能问答"}' http://127.0.0.1:9200/_analyze | jq -e '[.tokens[].token] == ["企业","文档","智能","问答"]'
+      - name: Print diagnostics on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --no-color --tail=100
+      - name: Clean up isolated test project
+        if: always()
+        run: docker compose down --volumes --remove-orphans
