@@ -51,9 +51,11 @@ jobs:
           done
           test "$ready" = true
           jq -e '.status == "up"' /tmp/health.json
-          jq -e '."rag-chunks".mappings.properties.text | .analyzer == "smartcn" and .search_analyzer == "smartcn"' /tmp/mapping.json
+          jq '."rag-chunks".mappings.properties.text' /tmp/mapping.json
+          jq -e '."rag-chunks".mappings.properties.text | .analyzer == "smartcn" and ((.search_analyzer // .analyzer) == "smartcn")' /tmp/mapping.json
+          curl -fsSI http://127.0.0.1:9200/rag-spaces
           test -s /tmp/frontend.html
-          curl -fsS -H 'Content-Type: application/json' --data '{"analyzer":"smartcn","text":"企业文档智能问答"}' http://127.0.0.1:9200/_analyze | jq -e '[.tokens[].token] == ["企业","文档","智能","问答"]'
+          curl -fsS -H 'Content-Type: application/json' --data '{"field":"text","text":"企业文档智能问答"}' http://127.0.0.1:9200/rag-chunks/_analyze | jq -e '[.tokens[].token] == ["企业","文档","智能","问答"]'
       - name: Print diagnostics on failure
         if: failure()
         run: docker compose ps -a && docker compose logs --no-color --tail=100
